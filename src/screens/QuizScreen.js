@@ -1,31 +1,39 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
-  StyleSheet,
-  SafeAreaView,
-  Animated,
-  Alert,
-  Modal,
+  useWindowDimensions,
+  ScrollView,
   Image,
 } from 'react-native';
 
-import { getRandomQuizQuestions } from '../questions';
-import Mascotte, { MASCOTTE_STATES } from '../components/Mascotte';
+import {
+  friendSuggestions,
+  audienceVotes as computeVotes,
+} from '../utils/jokers';
+import {
+  DIFFICULTY_CONFIG,
+  getRandomQuizQuestions,
+  getReplacementQuestion,
+  shuffle,
+} from '../questions';
+import { LinearGradient } from 'expo-linear-gradient';
+import {
+  Stage,
+  Action,
+  Mark,
+  Sheet,
+  Icon,
+  ui,
+  gold,
+} from '../components/Stage';
+import Feedback from '../components/Feedback';
+import { recordGame } from '../utils/history';
 import SoundManager from '../utils/soundManager';
 import dskilushangImage from '../../assets/mascottes-optimized/dskilushang_ref.webp';
 import kiesseloveImage from '../../assets/mascottes-optimized/kiesselove_ref.webp';
 import kimiaImage from '../../assets/mascottes-optimized/kimia_ref.webp';
-
-const TOTAL_QUESTIONS = 10;
-
-const DIFFICULTY_CONFIG = {
-  1: { name: 'FÁCIL', time: 20, points: 100 },
-  2: { name: 'MÉDIO', time: 20, points: 200 },
-  3: { name: 'DIFÍCIL', time: 20, points: 300 },
-  4: { name: 'ESPECIALISTA', time: 25, points: 500 },
-};
 
 const ANSWER_LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -46,1088 +54,523 @@ const FRIENDS = [
     image: kimiaImage,
   },
 ];
-const friendStyles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  card: {
-    backgroundColor: '#182642',
-    borderRadius: 16,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#2a3f66',
-  },
-  title: {
-    color: '#f5c451',
-    fontSize: 16,
-    fontWeight: '800',
-    textAlign: 'center',
-    marginBottom: 14,
-  },
-  friendsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  friend: {
-    alignItems: 'center',
-    width: '30%',
-  },
-  avatar: {
-  width: 64,
-  height: 64,
-  borderRadius: 32,
-  backgroundColor: '#1f355e',
-  borderWidth: 2,
-  borderColor: '#78a6ff',
-  alignItems: 'center',
-  justifyContent: 'center',
-  marginBottom: 6,
-},
-    friendImage: {
-  width: 68,
-  height: 68,
-  resizeMode: 'contain',
-},
-  friendName: {
-    color: '#fff',
-    fontSize: 11,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  answerBox: {
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  answerText: {
-    color: '#fff',
-    fontSize: 17,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginTop: 8,
-  },
-  suggestionText: {
-  color: '#fff',
-  fontSize: 11,
-  fontWeight: '600',
-  textAlign: 'center',
-  marginTop: 8,
-  width: '100%',
-},
-  closeButton: {
-    marginTop: 18,
-    backgroundColor: '#f5a623',
-    borderRadius: 12,
-    paddingVertical: 12,
-  },
-  closeText: {
-    color: '#10182a',
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-});
-
-export default function QuizScreen({ navigation }) {
-  const lang = 'pt';
-
-  const [questions, setQuestions] = useState(() => {
-    const generated = getRandomQuizQuestions(TOTAL_QUESTIONS, 'pt');
-    return Array.isArray(generated) ? generated : [];
-  });
-
+export default function QuizScreen({ navigation, route }) {
+  const lang = route?.params?.lang === 'fr' ? 'fr' : 'pt';
+  const fr = lang === 'fr';
+  const [questions, setQuestions] = useState(() => getRandomQuizQuestions());
   const [questionIndex, setQuestionIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [correctAnswers, setCorrectAnswers] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(20);
-  const [selectedAnswer, setSelectedAnswer] = useState(null);
-  const [answerStatus, setAnswerStatus] = useState(null);
-  const [processing, setProcessing] = useState(false);
-  const [mascotState, setMascotState] = useState(
-    MASCOTTE_STATES.QUESTION
-  );
-  const [hiddenOptions, setHiddenOptions] = useState([]);
-  const [jokerFeedback, setJokerFeedback] = useState('');
-const [audienceVotes, setAudienceVotes] = useState(null);
-  const [friendModalVisible, setFriendModalVisible] = useState(false);
-const [friendSuggestions, setFriendSuggestions] = useState([]);
   const [jokers, setJokers] = useState({
     fiftyFifty: true,
     audience: true,
     phoneFriend: true,
     pass: true,
   });
-
-  const timerRef = useRef(null);
-  const timerDeadlineRef = useRef(null);
-  const mascotTimeoutRef = useRef(null);
-  const transitionTimeoutRef = useRef(null);
-  const processingRef = useRef(false);
-  const timerAnimation = useRef(new Animated.Value(1)).current;
-
   const currentQuestion = questions[questionIndex];
 
-  const currentDifficulty =
-    Number(currentQuestion?.difficulty) || 1;
-
-  const difficulty =
-    DIFFICULTY_CONFIG[currentDifficulty] ||
-    DIFFICULTY_CONFIG[1];
-
-  const currentTime =
-    Number(currentQuestion?.timeLimit) || difficulty.time;
-
-  const currentPoints =
-    Number(currentQuestion?.points) || difficulty.points;
-
-  const options = Array.isArray(currentQuestion?.options)
-    ? currentQuestion.options
-    : [];
-
-  const rawCorrectAnswer =
-    currentQuestion?.correct ??
-    currentQuestion?.correctAnswer;
-
-  const correctAnswer = Number.isInteger(rawCorrectAnswer)
-    ? rawCorrectAnswer
-    : options.findIndex(
-        (option) =>
-          String(option).trim() ===
-          String(rawCorrectAnswer ?? '').trim()
-      );
-
-  const stopTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-
-    timerAnimation.stopAnimation();
-  }, [timerAnimation]);
-
-  const changeMascotTemporarily = useCallback(
-    (state, duration = 1500) => {
-      if (mascotTimeoutRef.current) {
-        clearTimeout(mascotTimeoutRef.current);
-      }
-
-      setMascotState(state);
-
-      mascotTimeoutRef.current = setTimeout(() => {
-        setMascotState(MASCOTTE_STATES.QUESTION);
-        mascotTimeoutRef.current = null;
-      }, duration);
-    },
-    []
-  );
-
-  useEffect(() => {
-    (async () => {
-      try {
-        await SoundManager.loadAll();
-      } catch (error) {
-        console.log('SoundManager load error:', error);
-      }
-    })();
-
-    return () => {
-      stopTimer();
-
-      if (mascotTimeoutRef.current) {
-        clearTimeout(mascotTimeoutRef.current);
-      }
-
-      if (transitionTimeoutRef.current) {
-        clearTimeout(transitionTimeoutRef.current);
-      }
-
-      timerAnimation.stopAnimation();
-    };
-  }, [stopTimer, timerAnimation]);
-
-  const finishGame = useCallback(
-    (finalScore, finalCorrectAnswers) => {
-      stopTimer();
-
-      setProcessing(false);
-      processingRef.current = false;
-
-      changeMascotTemporarily(
-        MASCOTTE_STATES.CELEBRATION,
-        1800
-      );
-
-      try {
-        const result = SoundManager.onVictory();
-
-        if (result && typeof result.catch === 'function') {
-          result.catch(() => {});
-        }
-      } catch (error) {
-        console.log('Victory sound error:', error);
-      }
-
-      transitionTimeoutRef.current = setTimeout(() => {
-        navigation.replace('Resultat', {
-          score: finalScore,
-          correctAnswers: finalCorrectAnswers,
-          totalQuestions: questions.length,
-          lang,
-        });
-      }, 1800);
-    },
-    [
-      changeMascotTemporarily,
-      lang,
-      navigation,
-      questions.length,
-      stopTimer,
-    ]
-  );
-
-  const nextQuestion = useCallback(
-    (earnedPoints = 0, wasCorrect = false) => {
-      stopTimer();
-
-      const newScore = score + earnedPoints;
-
-      const newCorrectAnswers =
-        correctAnswers + (wasCorrect ? 1 : 0);
-
-      if (questionIndex >= questions.length - 1) {
-        setScore(newScore);
-        setCorrectAnswers(newCorrectAnswers);
-
-        finishGame(newScore, newCorrectAnswers);
-        return;
-      }
-
-      transitionTimeoutRef.current = setTimeout(() => {
-        setScore(newScore);
-        setCorrectAnswers(newCorrectAnswers);
-
-        setQuestionIndex((previous) => previous + 1);
-
-        setSelectedAnswer(null);
-        setAnswerStatus(null);
-        setHiddenOptions([]);
-        setJokerFeedback('');
-        setAudienceVotes(null);
-
-        setProcessing(false);
-        processingRef.current = false;
-      }, 700);
-    },
-    [
-      correctAnswers,
-      finishGame,
-      questionIndex,
-      questions.length,
-      score,
-      stopTimer,
-    ]
-  );
-
-  const handleTimeout = useCallback(() => {
-    if (processingRef.current) {
-      return;
-    }
-
-    processingRef.current = true;
-    setProcessing(true);
-    setAnswerStatus('timeout');
-
-    changeMascotTemporarily(
-      MASCOTTE_STATES.MAUVAISE_REPONSE ||
-        MASCOTTE_STATES.QUESTION,
-      1000
-    );
-
-    transitionTimeoutRef.current = setTimeout(() => {
-      nextQuestion(0, false);
-    }, 1000);
-  }, [changeMascotTemporarily, nextQuestion]);
-
-  const startTimer = useCallback(() => {
-    stopTimer();
-
-    setTimeLeft(currentTime);
-    timerAnimation.setValue(1);
-
-    Animated.timing(timerAnimation, {
-      toValue: 0,
-      duration: currentTime * 1000,
-      useNativeDriver: false,
-    }).start();
-
-    timerRef.current = setInterval(() => {
-      setTimeLeft((previousTime) => {
-        if (previousTime <= 1) {
-          if (timerRef.current) {
-            clearInterval(timerRef.current);
-          }
-
-          timerRef.current = null;
-
-          handleTimeout();
-
-          return 0;
-        }
-
-        return previousTime - 1;
-      });
-    }, 1000);
-  }, [
-    currentTime,
-    handleTimeout,
-    stopTimer,
-    timerAnimation,
-  ]);
-
-  useEffect(() => {
-    if (!currentQuestion) {
-      return;
-    }
-
-    setSelectedAnswer(null);
-    setAnswerStatus(null);
-    setHiddenOptions([]);
-    setJokerFeedback('');
-    setAudienceVotes(null)
-    setProcessing(false);
-
-    processingRef.current = false;
-
-    startTimer();
-
-    return () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-  }, [questionIndex, currentQuestion, startTimer]);
-
-  const handleAnswer = (optionIndex) => {
-    if (
-      processingRef.current ||
-      !currentQuestion ||
-      selectedAnswer !== null
-    ) {
-      return;
-    }
-
-    if (
-      !Number.isInteger(correctAnswer) ||
-      correctAnswer < 0 ||
-      correctAnswer >= options.length
-    ) {
-      Alert.alert(
-        'Erro',
-        'Esta pergunta não tem uma resposta correta válida.'
-      );
-      return;
-    }
-
-    const isCorrect = Number(optionIndex) === correctAnswer;
-
-    processingRef.current = true;
-
-    setProcessing(true);
-    stopTimer();
-
-    setSelectedAnswer(optionIndex);
-    setAudienceVotes(null);
-    setAnswerStatus(isCorrect ? 'correct' : 'wrong');
-
-    changeMascotTemporarily(
-      isCorrect
-        ? MASCOTTE_STATES.BONNE_REPONSE
-        : MASCOTTE_STATES.MAUVAISE_REPONSE,
-      1000
-    );
-
-    try {
-      const soundResult = isCorrect
-        ? SoundManager.onCorrect()
-        : SoundManager.onWrong();
-
-      if (soundResult && typeof soundResult.catch === 'function') {
-        soundResult.catch(() => {});
-      }
-    } catch (error) {
-      console.log('Answer sound error:', error);
-    }
-
-    transitionTimeoutRef.current = setTimeout(() => {
-      nextQuestion(
-        isCorrect ? currentPoints : 0,
-        isCorrect
-      );
-    }, 1000);
-  };
-
-  const playJokerSound = async () => {
-    try {
-      await SoundManager.onJoker();
-    } catch (error) {
-      console.log('Joker sound error:', error);
-    }
-  };
-
-  const handleUseJoker = async (jokerType) => {
-    if (
-      !jokers[jokerType] ||
-      processingRef.current ||
-      answerStatus !== null
-    ) {
-      return;
-    }
-
-    if (
-      !Number.isInteger(correctAnswer) ||
-      correctAnswer < 0 ||
-      correctAnswer >= options.length
-    ) {
-      return;
-    }
-
-    // JOKER 50/50
-    if (jokerType === 'fiftyFifty') {
-      if (options.length < 3) {
-        return;
-      }
-
-      const wrongIndexes = options
-        .map((_, index) => index)
-        .filter((index) => index !== correctAnswer);
-
-      const shuffled = [...wrongIndexes].sort(
-        () => Math.random() - 0.5
-      );
-
-      setHiddenOptions(shuffled.slice(0, 2));
-
-      setJokerFeedback('50/50 ativado.');
-
-      setJokers((previous) => ({
-        ...previous,
-        fiftyFifty: false,
-      }));
-
-      changeMascotTemporarily(
-        MASCOTTE_STATES.SURPRIS ||
-          MASCOTTE_STATES.QUESTION,
-        1000
-      );
-
-      await playJokerSound();
-
-      return;
-    }
-
-    // JOKER PÚBLICO
-    if (jokerType === 'audience') {
-      const visible = options
-        .map((_, index) => index)
-        .filter((index) => !hiddenOptions.includes(index));
-
-      if (!visible.length) {
-        return;
-      }
-
-      const correctPct = visible.length <= 2 ? 75 : 55;
-      const remaining = 100 - correctPct;
-
-      const wrong = visible.filter(
-        (index) => index !== correctAnswer
-      );
-
-      const percentages = {};
-
-      visible.forEach((index) => {
-        percentages[index] = 0;
-      });
-
-      percentages[correctAnswer] = correctPct;
-
-      if (wrong.length > 0) {
-        const weights = wrong.map(
-          () => Math.random() + 0.5
-        );
-
-        const totalWeight = weights.reduce(
-          (sum, weight) => sum + weight,
-          0
-        );
-
-        wrong.forEach((index, position) => {
-          percentages[index] = Math.round(
-            (weights[position] / totalWeight) * remaining
-          );
-        });
-
-        const sum = visible.reduce(
-          (total, index) =>
-            total + (percentages[index] || 0),
-          0
-        );
-
-        percentages[wrong[0]] += 100 - sum;
-      }
-
-      setJokers((previous) => ({
-        ...previous,
-        audience: false,
-      }));
-
-      setJokerFeedback(
-        'Ajuda do público utilizada.'
-      );
-
-      await playJokerSound();
-
-      setAudienceVotes(percentages);
-
-      return;
-    }
-
-    // JOKER AMIGO
-if (jokerType === 'phoneFriend') {
-  stopTimer();
-    setJokers((previous) => ({
-    ...previous,
-    phoneFriend: false,
-  }));
-
-  const allIndexes = options.map((_, index) => index);
-
-  const wrongIndexes = allIndexes.filter(
-    (index) => index !== correctAnswer
-  );
-
-  const shuffledWrong = [...wrongIndexes].sort(
-    () => Math.random() - 0.5
-  );
-
-  const suggestionIndexes = [
-    correctAnswer,
-    ...shuffledWrong.slice(0, 2),
-  ].sort(() => Math.random() - 0.5);
-
-  const shuffledFriends = [...FRIENDS].sort(
-    () => Math.random() - 0.5
-  );
-
-  setFriendSuggestions(
-    shuffledFriends.map((friend, index) => ({
-      ...friend,
-      suggested: suggestionIndexes[index],
-    }))
-  );
-
-  setFriendModalVisible(true);
-
-  await playJokerSound();
-
-  return;
-          }
-        
-    // JOKER PASSAR
-    if (jokerType === 'pass') {
-      processingRef.current = true;
-      setProcessing(true);
-
-      stopTimer();
-
-      setJokers((previous) => ({
-        ...previous,
-        pass: false,
-      }));
-
-      await playJokerSound();
-
-      const replacement =
-        getRandomQuizQuestions(1, 'pt')?.[0];
-
-      if (!replacement) {
-        processingRef.current = false;
-        setProcessing(false);
-        startTimer();
-        return;
-      }
-
-      setQuestions((previous) =>
-        previous.map((question, index) =>
-          index === questionIndex
-            ? replacement
-            : question
-        )
-      );
-
-      setSelectedAnswer(null);
-      setAnswerStatus(null);
-      setHiddenOptions([]);
-      setAudienceVotes(null);
-      
-      setJokerFeedback('Pergunta trocada.');
-
-      setMascotState(MASCOTTE_STATES.QUESTION);
-
-      processingRef.current = false;
-      setProcessing(false);
-    }
-  };
-
-// Escolher o conselho de um amigo
-const handleChooseFriend = (friend) => {
-  setJokerFeedback(
-    friend.name + ' sugere ' +
-    ANSWER_LETTERS[friend.suggested] + '.'
-  );
-
-  setFriendModalVisible(false);
-  setFriendSuggestions([]);
-
-  if (
-    answerStatus === null &&
-    currentQuestion &&
-    !processingRef.current
-  ) {
-    startTimer();
-  }
-};
-// Fechar a janela dos amigos
-const closeFriendModal = () => {
-  setFriendModalVisible(false);
-  setFriendSuggestions([]);
-
-  if (
-    answerStatus === null &&
-    currentQuestion &&
-    !processingRef.current
-  ) {
-    startTimer();
-  }
-};
-
-
-if (!currentQuestion) {
+  if (!currentQuestion) {
     return (
-      <SafeAreaView style={styles.container}>
-        <Text style={styles.loadingText}>
-          {questions.length === 0
-            ? 'Não foi possível carregar as perguntas.'
-            : 'A carregar...'}
-        </Text>
-      </SafeAreaView>
+      <Stage>
+        <View style={ui.screen}>
+          <Text style={ui.label}>
+            {fr ? 'Questions indisponibles.' : 'Perguntas indisponíveis.'}
+          </Text>
+          <Action
+            label={fr ? 'ACCUEIL' : 'INÍCIO'}
+            onPress={() => navigation.popToTop()}
+          />
+        </View>
+      </Stage>
     );
   }
 
+  function advance(correct) {
+    const newScore = score + (correct ? currentQuestion.points : 0);
+    const count = correctAnswers + Number(correct);
+    if (questionIndex === questions.length - 1) {
+      recordGame(newScore, count).catch(() =>
+        console.warn('Ranking unavailable'),
+      );
+      navigation.replace('Resultat', {
+        score: newScore,
+        correctAnswers: count,
+        totalQuestions: questions.length,
+        lang,
+      });
+      return;
+    }
+    setScore(newScore);
+    setCorrectAnswers(count);
+    setQuestionIndex(questionIndex + 1);
+  }
+
+  function replaceQuestion() {
+    const replacement = getReplacementQuestion(currentQuestion, questions);
+    if (!replacement) return false;
+    setQuestions(
+      questions.map((q, i) => (i === questionIndex ? replacement : q)),
+    );
+    return true;
+  }
+
+  // A replacement also starts a fresh clock and clears all question-local hints.
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.headerRow}>
-        <Text style={styles.headerText}>
-          Pergunta {questionIndex + 1}/{questions.length}
-        </Text>
-
-        <Text style={styles.headerText}>
-          Tempo: {timeLeft}s
-        </Text>
-
-        <Text style={styles.headerText}>
-          Pontos: {score}
-        </Text>
-      </View>
-
-      <View style={styles.timerTrack}>
-        <Animated.View
-          style={[
-            styles.timerFill,
-            {
-              width: timerAnimation.interpolate({
-                inputRange: [0, 1],
-                outputRange: ['0%', '100%'],
-              }),
-            },
-          ]}
-        />
-      </View>
-
-      <View style={styles.mascotWrapper}>
-        <Mascotte state={mascotState} />
-      </View>
-
-      <Text style={styles.difficultyText}>
-        {difficulty.name} · {currentPoints} pontos
-      </Text>
-
-      <Text style={styles.questionText}>
-        {currentQuestion.question}
-      </Text>
-
-      <View style={styles.optionsContainer}>
-        {options.map((option, index) => {
-          if (hiddenOptions.includes(index)) {
-            return null;
-          }
-
-          const isSelected = selectedAnswer === index;
-
-          const isCorrect =
-  ['correct', 'wrong', 'timeout'].includes(answerStatus) &&
-  index === correctAnswer;
-          const isWrong =
-            answerStatus === 'wrong' &&
-            isSelected &&
-            index !== correctAnswer;
-
-          return (
-            <TouchableOpacity
-              key={`${questionIndex}-${index}`}
-              activeOpacity={0.8}
-              style={[
-                styles.optionButton,
-                isSelected && styles.optionSelected,
-                isCorrect && styles.optionCorrect,
-                isWrong && styles.optionWrong,
-              ]}
-              onPress={() => handleAnswer(index)}
-              disabled={
-                processing || selectedAnswer !== null
-              }
-            >
-              <Text style={styles.optionText}>
-                {ANSWER_LETTERS[index]}. {option}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {!!jokerFeedback && (
-        <Text style={styles.feedbackText}>
-          {jokerFeedback}
-        </Text>
-      )}
-      {audienceVotes && answerStatus === null && (
-        <View style={styles.audienceCard}>
-          <Text style={styles.audienceTitle}>
-            VOTO DO PÚBLICO
-          </Text>
-
-          <View style={styles.audienceChart}>
-            {ANSWER_LETTERS.map((letter, index) => {
-              const percentage = audienceVotes[index] || 0;
-
-              return (
-                <View
-                  key={letter}
-                  style={styles.audienceColumn}
-                >
-                  <Text style={styles.audiencePercent}>
-                    {percentage}%
-                  </Text>
-
-                  <View style={styles.audienceBarTrack}>
-                    <View
-                      style={[
-                        styles.audienceBar,
-                        { height: percentage },
-                      ]}
-                    />
-                  </View>
-
-                  <Text style={styles.audienceLetter}>
-                    {letter}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-        </View>
-      )}
-      <View style={styles.jokerRow}>
-        <TouchableOpacity
-          style={[
-            styles.jokerButton,
-            !jokers.fiftyFifty && styles.jokerDisabled,
-          ]}
-          onPress={() => handleUseJoker('fiftyFifty')}
-          disabled={!jokers.fiftyFifty || processing}
-        >
-          <Text style={styles.jokerText}>50/50</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.jokerButton,
-            !jokers.audience && styles.jokerDisabled,
-          ]}
-          onPress={() => handleUseJoker('audience')}
-          disabled={!jokers.audience || processing}
-        >
-          <Text style={styles.jokerText}>PÚBLICO</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.jokerButton,
-            !jokers.phoneFriend && styles.jokerDisabled,
-          ]}
-          onPress={() => handleUseJoker('phoneFriend')}
-          disabled={!jokers.phoneFriend || processing}
-        >
-          <Text style={styles.jokerText}>AMIGO</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.jokerButton,
-            !jokers.pass && styles.jokerDisabled,
-          ]}
-          onPress={() => handleUseJoker('pass')}
-          disabled={!jokers.pass || processing}
-        >
-          <Text style={styles.jokerText}>PASSAR</Text>
-        </TouchableOpacity>
-      </View>
-           <Modal
-      visible={friendModalVisible}
-      transparent
-      animationType="fade"
-      onRequestClose={closeFriendModal}
-    >
-      <View style={friendStyles.overlay}>
-        <View style={friendStyles.card}>
-          <Text style={friendStyles.title}>
-            LIGAR PARA UM AMIGO
-          </Text>
-
-          <View style={friendStyles.friendsRow}>
-            {friendSuggestions.map((friend) => (
-              <TouchableOpacity
-                key={friend.id}
-                style={friendStyles.friend}
-                onPress={() =>
-                  handleChooseFriend(friend)}
-                activeOpacity={0.8}
-              >
-                <Image
-                  source={friend.image}
-                  style={friendStyles.friendImage}
-                />
-
-                <Text style={friendStyles.friendName}>
-                  {friend.name}
-                </Text>
-
-                <Text style={friendStyles.suggestionText}>
-                  SUGERE:
-                  {'\n'}
-                  {ANSWER_LETTERS[friend.suggested]}.{' '}
-                  {options[friend.suggested]}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <TouchableOpacity
-            style={friendStyles.closeButton}
-            onPress={closeFriendModal}
-          >
-            <Text style={friendStyles.closeText}>
-              FECHAR
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </Modal>
-</SafeAreaView>
+    <Question
+      key={currentQuestion.id}
+      quit={() => navigation.popToTop()}
+      {...{
+        currentQuestion,
+        questionIndex,
+        score,
+        fr,
+        jokers,
+        setJokers,
+        advance,
+        replaceQuestion,
+      }}
+      total={questions.length}
+    />
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#10182a',
-    padding: 16,
-  },
+function Question({
+  quit,
+  currentQuestion,
+  questionIndex,
+  score,
+  fr,
+  jokers,
+  setJokers,
+  advance,
+  replaceQuestion,
+  total,
+}) {
+  const {
+    options,
+    points: currentPoints,
+    timeLimit,
+    difficulty,
+  } = currentQuestion;
+  const levelName = fr
+    ? ['', 'Facile', 'Intermédiaire', 'Difficile', 'Spécialiste'][difficulty]
+    : DIFFICULTY_CONFIG[difficulty].label_pt;
+  const correctAnswer = options.indexOf(
+    currentQuestion.correct ?? currentQuestion.correctAnswer,
+  );
+  const [selectedAnswer, setSelectedAnswer] = useState(null);
+  const [answerStatus, setAnswerStatus] = useState(null);
+  const [hiddenOptions, setHiddenOptions] = useState([]);
+  const [jokerFeedback, setJokerFeedback] = useState('');
+  const [audienceVotes, setAudienceVotes] = useState(null);
+  const [suggestions, setSuggestions] = useState([]);
+  const friendModalVisible = suggestions.length > 0;
+  const processing = answerStatus !== null;
+  const [pauseMenu, setPauseMenu] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  const advanced = useRef(false);
+  const { height, width } = useWindowDimensions();
+  const compact = height < 740 || width < 400;
+  const tr = (pt, french) => (fr ? french : pt);
+  const locked = useRef(false);
+  const used = useRef(new Set());
+  const timer = useRef(null);
+  const transition = useRef(null);
+  const deadline = useRef(null);
+  const paused = useRef(null);
+  const [remaining, setRemaining] = useState(timeLimit * 1000);
+  const timeLeft = Math.ceil(remaining / 1000);
 
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
+  function finish(index) {
+    if (locked.current || paused.current !== null) return;
+    locked.current = true;
+    clearInterval(timer.current);
+    const left = Math.max(0, deadline.current - Date.now());
+    setRemaining(left);
+    const correct = left > 0 && index === correctAnswer;
+    setSelectedAnswer(left ? index : null);
+    setAnswerStatus(!left ? 'timeout' : correct ? 'correct' : 'wrong');
+    setJokerFeedback('');
+    if (correct) SoundManager.onCorrect();
+    else SoundManager.onWrong();
+    transition.current = setTimeout(() => setReveal(true), 550);
+  }
 
-  headerText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
+  function runClock(ms) {
+    deadline.current = Date.now() + ms;
+    setRemaining(ms);
+    timer.current = setInterval(() => {
+      const left = deadline.current - Date.now();
+      if (left <= 0) finish(null);
+      else setRemaining(left);
+    }, 100);
+  }
 
-  timerTrack: {
-    height: 6,
-    borderRadius: 4,
-    backgroundColor: '#293650',
-    overflow: 'hidden',
-    marginBottom: 14,
-  },
+  useEffect(() => {
+    runClock(timeLimit * 1000);
+    return () => {
+      clearInterval(timer.current);
+      clearTimeout(transition.current);
+    };
+  }, []);
 
-  timerFill: {
-    height: '100%',
-    backgroundColor: '#f5a623',
-  },
+  function pause() {
+    if (locked.current || paused.current !== null) return;
+    const left = deadline.current - Date.now();
+    if (left <= 0) return finish(null);
+    clearInterval(timer.current);
+    paused.current = left;
+    setRemaining(left);
+    setPauseMenu(true);
+  }
 
-  mascotWrapper: {
-    alignItems: 'center',
-    marginBottom: 12,
-  },
+  function resume() {
+    if (paused.current === null) return;
+    setPauseMenu(false);
+    setSuggestions([]);
+    runClock(paused.current);
+    paused.current = null;
+  }
 
-  difficultyText: {
-    color: '#f5c451',
-    fontSize: 13,
-    fontWeight: '800',
-    textAlign: 'center',
-    marginBottom: 8,
-  },
+  function handleUseJoker(type) {
+    if (
+      locked.current ||
+      paused.current !== null ||
+      !jokers[type] ||
+      used.current.has(type)
+    )
+      return;
+    const left = deadline.current - Date.now();
+    if (left <= 0) return finish(null);
+    const visible = options
+      .map((_, i) => i)
+      .filter((i) => !hiddenOptions.includes(i));
+    if (type === 'pass') {
+      if (!replaceQuestion()) {
+        setJokerFeedback(
+          fr
+            ? 'Aucune autre question disponible.'
+            : 'Sem outra pergunta disponível.',
+        );
+        return;
+      }
+      locked.current = true;
+      clearInterval(timer.current);
+    } else if (type === 'phoneFriend') {
+      clearInterval(timer.current);
+      paused.current = left;
+      setRemaining(left);
+      setSuggestions(friendSuggestions(visible, correctAnswer));
+    } else if (type === 'fiftyFifty') {
+      const hidden = shuffle(visible.filter((i) => i !== correctAnswer)).slice(
+        0,
+        2,
+      );
+      setHiddenOptions(hidden);
+      setJokerFeedback('');
+      if (audienceVotes)
+        setAudienceVotes(
+          computeVotes(
+            visible.filter((i) => !hidden.includes(i)),
+            correctAnswer,
+            difficulty,
+          ),
+        );
+    } else if (type === 'audience') {
+      setAudienceVotes(computeVotes(visible, correctAnswer, difficulty));
+    }
+    used.current.add(type);
+    setJokers((previous) => ({ ...previous, [type]: false }));
+    SoundManager.onJoker();
+  }
 
-  questionText: {
-    color: '#fff',
-    fontSize: 22,
-    fontWeight: '700',
-    marginBottom: 18,
-    textAlign: 'center',
-  },
-
-  optionsContainer: {
-    gap: 10,
-  },
-
-  optionButton: {
-    backgroundColor: '#182642',
-    borderRadius: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: '#2a3f66',
-  },
-
-  optionSelected: {
-    borderColor: '#78a6ff',
-    backgroundColor: '#1f355e',
-  },
-
-  optionCorrect: {
-    borderColor: '#2ecc71',
-    backgroundColor: '#173c2d',
-  },
-
-  optionWrong: {
-    borderColor: '#ff5d5d',
-    backgroundColor: '#4b2028',
-  },
-
-  optionText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-
-  jokerRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-around',
-    gap: 8,
-    marginTop: 20,
-  },
-
-  jokerButton: {
-    backgroundColor: '#f5a623',
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-
-  jokerDisabled: {
-    opacity: 0.4,
-  },
-
-  jokerText: {
-    color: '#111',
-    fontWeight: '800',
-    fontSize: 11,
-  },
-
-  feedbackText: {
-    color: '#f5c451',
-    textAlign: 'center',
-    marginTop: 10,
-    fontWeight: '700',
-  },
-  audienceCard: {
-    backgroundColor: '#182642',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#f5a623',
-    padding: 12,
-    marginTop: 10,
-  },
-
-  audienceTitle: {
-    color: '#f5c451',
-    fontSize: 13,
-    fontWeight: '800',
-    textAlign: 'center',
-    marginBottom: 12,
-  },
-
-  audienceChart: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'flex-end',
-  },
-
-  audienceColumn: {
-    flex: 1,
-    alignItems: 'center',
-  },
-
-  audiencePercent: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '800',
-    marginBottom: 6,
-  },
-
-  audienceBarTrack: {
-    height: 100,
-    width: 28,
-    backgroundColor: '#293650',
-    borderRadius: 5,
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-  },
-
-  audienceBar: {
-    width: '100%',
-    backgroundColor: '#f5a623',
-    borderTopLeftRadius: 5,
-    borderTopRightRadius: 5,
-  },
-
-  audienceLetter: {
-    color: '#f5c451',
-    fontSize: 13,
-    fontWeight: '800',
-    marginTop: 6,
-  },
-  loadingText: {
-    color: '#fff',
-    textAlign: 'center',
-    marginTop: 40,
-    fontSize: 18,
-  },
-});
+  const final = questionIndex === total - 1;
+  const helps = [
+    ['fiftyFifty', 'cut', '50/50'],
+    ['audience', 'people', tr('PÚBLICO', 'PUBLIC')],
+    ['phoneFriend', 'call', tr('AMIGO', 'AMI')],
+    ['pass', 'play-forward', tr('PASSAR', 'PASSER')],
+  ];
+  if (reveal)
+    return (
+      <Feedback
+        {...{ fr, final, answerStatus, currentPoints }}
+        answer={options[correctAnswer]}
+        onNext={() => {
+          if (advanced.current) return;
+          advanced.current = true;
+          advance(answerStatus === 'correct');
+        }}
+      />
+    );
+  return (
+    <Stage>
+      <View
+        style={{
+          width: '100%',
+          alignSelf: 'center',
+          maxWidth: 660,
+          flex: 1,
+          paddingHorizontal: compact ? 14 : 24,
+          paddingVertical: compact ? 10 : 20,
+          gap: compact ? 10 : 16,
+        }}
+      >
+        <View style={[ui.row, { justifyContent: 'space-between' }]}>
+          <Action
+            icon="pause"
+            round
+            label={tr('Pausa', 'Pause')}
+            onPress={pause}
+          />
+          <Mark width={compact ? 86 : 118} />
+          <View
+            style={[
+              ui.center,
+              {
+                width: compact ? 58 : 76,
+                height: compact ? 58 : 76,
+                borderRadius: 50,
+                borderWidth: 2,
+                borderColor: timeLeft <= 5 ? '#fe5246' : gold,
+                backgroundColor: '#05091ae6',
+              },
+            ]}
+          >
+            <Text style={[ui.caption, { fontSize: 10 }]}>
+              {tr('Tempo', 'Temps')}
+            </Text>
+            <Text
+              style={[
+                ui.title,
+                {
+                  fontSize: compact ? 17 : 23,
+                  color: timeLeft <= 5 ? '#ff695c' : 'white',
+                },
+              ]}
+            >
+              {timeLeft}s
+            </Text>
+          </View>
+        </View>
+        <View style={{ gap: 9 }}>
+          <View style={[ui.row, { justifyContent: 'space-between' }]}>
+            <Text style={ui.label}>
+              {tr('Pergunta', 'Question')} {questionIndex + 1}/{total}
+            </Text>
+            <View style={ui.row}>
+              <Icon name="star" size={18} />
+              <Text style={[ui.label, { color: gold }]}>{score} pts</Text>
+            </View>
+          </View>
+          <View
+            style={{
+              height: 9,
+              borderRadius: 8,
+              backgroundColor: '#344055',
+              overflow: 'hidden',
+            }}
+          >
+            <LinearGradient
+              colors={
+                timeLeft <= 5 ? ['#fa7950', '#c52a18'] : ['#fffca0', '#ffad00']
+              }
+              style={{
+                height: 9,
+                borderRadius: 8,
+                width: `${remaining / (timeLimit * 10)}%`,
+              }}
+            />
+          </View>
+        </View>
+        <ScrollView
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: 'center',
+            gap: compact ? 10 : 15,
+            paddingVertical: 4,
+          }}
+        >
+          <LinearGradient
+            colors={['#102543', '#040c1b']}
+            style={[
+              ui.panel,
+              ui.center,
+              {
+                borderColor: '#c39d51',
+                gap: 12,
+                paddingVertical: compact ? 16 : 25,
+              },
+            ]}
+          >
+            <Text style={[ui.caption, { color: gold, letterSpacing: 1.4 }]}>
+              {levelName.toUpperCase()} · {currentPoints} pts
+            </Text>
+            <Text
+              style={[
+                ui.label,
+                {
+                  fontSize: compact ? 18 : 23,
+                  textAlign: 'center',
+                  lineHeight: compact ? 24 : 31,
+                },
+              ]}
+            >
+              {currentQuestion.question}
+            </Text>
+          </LinearGradient>
+          {options.map((option, i) => {
+            if (hiddenOptions.includes(i)) return null;
+            const right = processing && i === correctAnswer;
+            const wrong = processing && selectedAnswer === i && !right;
+            return (
+              <TouchableOpacity
+                key={i}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                disabled={processing}
+                onPress={() => finish(i)}
+              >
+                <LinearGradient
+                  colors={
+                    right
+                      ? ['#18b443', '#01662c']
+                      : wrong
+                        ? ['#dc2331', '#7f0b23']
+                        : ['#152e4d', '#051328']
+                  }
+                  style={[
+                    ui.row,
+                    {
+                      gap: 13,
+                      borderRadius: 17,
+                      padding: 10,
+                      minHeight: compact ? 56 : 66,
+                      borderColor: right
+                        ? '#a6ff67'
+                        : wrong
+                          ? '#ff6969'
+                          : '#41628c',
+                      borderWidth: 1,
+                    },
+                  ]}
+                >
+                  <LinearGradient
+                    colors={['#fff397', '#ffc51a', '#ed9119']}
+                    style={[
+                      ui.center,
+                      { width: 35, height: 35, borderRadius: 21 },
+                    ]}
+                  >
+                    <Text
+                      style={[ui.title, { fontSize: 18, color: '#071528' }]}
+                    >
+                      {ANSWER_LETTERS[i]}
+                    </Text>
+                  </LinearGradient>
+                  <Text
+                    style={[ui.label, { flex: 1, fontSize: compact ? 15 : 17 }]}
+                  >
+                    {option}
+                  </Text>
+                  {audienceVotes && !processing && (
+                    <Text style={[ui.label, { color: gold }]}>
+                      {audienceVotes[i]}%
+                    </Text>
+                  )}
+                  {(right || wrong) && (
+                    <Icon
+                      name={right ? 'checkmark-circle' : 'close-circle'}
+                      color="white"
+                    />
+                  )}
+                </LinearGradient>
+              </TouchableOpacity>
+            );
+          })}
+          {!!jokerFeedback && (
+            <Text style={[ui.label, { textAlign: 'center', color: gold }]}>
+              {jokerFeedback}
+            </Text>
+          )}
+        </ScrollView>
+        <View style={[ui.row, { gap: compact ? 6 : 12 }]}>
+          {helps.map(([id, icon, label]) => (
+            <Action
+              key={id}
+              label={label}
+              quiet
+              style={{ flex: 1 }}
+              disabled={!jokers[id] || processing}
+              onPress={() => handleUseJoker(id)}
+            >
+              <View style={[ui.center, { gap: 5, paddingVertical: 10 }]}>
+                <Icon
+                  name={jokers[id] ? icon : 'checkmark-done'}
+                  size={compact ? 22 : 26}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    ui.caption,
+                    { fontSize: width < 365 ? 9 : 11, color: gold },
+                  ]}
+                >
+                  {label}
+                </Text>
+              </View>
+            </Action>
+          ))}
+        </View>
+      </View>
+      <Sheet
+        visible={friendModalVisible}
+        title={tr('Ligar a um amigo', 'Avis des amis')}
+        onClose={resume}
+      >
+        {FRIENDS.map((friend, i) => (
+          <TouchableOpacity
+            key={friend.id}
+            accessibilityRole="button"
+            onPress={() => {
+              setJokerFeedback(
+                `${friend.name} ${tr('sugere', 'suggère')} ${ANSWER_LETTERS[suggestions[i]]}.`,
+              );
+              resume();
+            }}
+            style={[ui.panel, ui.row, { padding: 10 }]}
+          >
+            <Image
+              source={friend.image}
+              style={{ width: 62, height: 68, borderRadius: 14 }}
+            />
+            <View style={{ flex: 1, gap: 6 }}>
+              <Text style={[ui.label, { color: gold }]}>{friend.name}</Text>
+              <Text style={ui.body}>
+                {ANSWER_LETTERS[suggestions[i]]}. {options[suggestions[i]]}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ))}
+        <Action label={tr('FECHAR', 'FERMER')} onPress={resume} />
+      </Sheet>
+      <Sheet
+        visible={pauseMenu}
+        title={tr('Jogo em pausa', 'Pause')}
+        onClose={resume}
+      >
+        <Action
+          primary
+          label={tr('Continuar', 'Reprendre')}
+          icon="play-circle"
+          onPress={resume}
+        />
+        <Action
+          label={tr('Abandonar partida', 'Quitter la partie')}
+          icon="exit-outline"
+          onPress={quit}
+        />
+      </Sheet>
+    </Stage>
+  );
+}

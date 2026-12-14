@@ -1340,60 +1340,36 @@ export function getQuestionsByCategory(categoryId) {
 // O cronómetro NÃO chama esta função.
 // As perguntas são selecionadas uma única vez para a partida.
 
-export function getRandomQuizQuestions(count = 10) {
-  const total = Math.max(
-    0,
-    Math.min(Number(count) || 10, SESSION_DIFFICULTIES.length)
-  );
-
-  const allQuestions = Object.entries(QUESTIONS).flatMap(
-    ([categoryId, list]) =>
-      (Array.isArray(list) ? list : []).map(q => ({
-        ...q,
-        categoryId,
-      }))
-  );
-
-  const unused = [...allQuestions];
-  const selected = [];
-
-  for (let position = 0; position < total; position += 1) {
-    const targetDifficulty = SESSION_DIFFICULTIES[position];
-
-    let candidates = unused.filter(
-      q => Number(q.difficulty) === targetDifficulty
-    );
-
-    if (candidates.length === 0) {
-      candidates = unused;
-    }
-
-    if (candidates.length === 0) {
-      break;
-    }
-
-    const chosen =
-      candidates[Math.floor(Math.random() * candidates.length)];
-
-    const index = unused.indexOf(chosen);
-
-    if (index >= 0) {
-      unused.splice(index, 1);
-    }
-
-    const shuffledOptions = [...chosen.options]
-  .sort(() => Math.random() - 0.5);
-
-const actualDifficulty = Number(chosen.difficulty);
-
-selected.push({
-  ...chosen,
-  options: shuffledOptions,
-  difficulty: actualDifficulty,
-  points: DIFFICULTY_CONFIG[actualDifficulty].points,
-  timeLimit: DIFFICULTY_CONFIG[actualDifficulty].timeLimit,
-});
+export function shuffle(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
   }
+  return result;
+}
 
+function drawQuestion(difficulty, excludedIds) {
+  const candidates = Object.keys(QUESTIONS).flatMap(getQuestionsByCategory)
+    .filter(q => q.difficulty === difficulty && !excludedIds.has(q.id));
+  if (!candidates.length) return null;
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+  const { points, timeLimit } = DIFFICULTY_CONFIG[difficulty];
+  return { ...chosen, options: shuffle(chosen.options), points, timeLimit };
+}
+
+export function getReplacementQuestion(current, questions) {
+  return drawQuestion(current.difficulty, new Set(questions.map(q => q.id)));
+}
+
+export function getRandomQuizQuestions(count = SESSION_DIFFICULTIES.length) {
+  const selected = [];
+  const used = new Set();
+  for (const level of SESSION_DIFFICULTIES.slice(0, Math.max(0, count))) {
+    const question = drawQuestion(level, used);
+    if (!question) return []; // Never silently change the score or difficulty schedule.
+    selected.push(question);
+    used.add(question.id);
+  }
   return selected;
- }
+}

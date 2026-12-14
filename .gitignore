@@ -1,0 +1,16 @@
+node_modules/
+.expo/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+credentials.json
+*.apk
+*.aab
+npm-debug.log*
+.DS_Store
+/SABER-AO.html

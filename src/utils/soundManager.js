@@ -1,11 +1,20 @@
 import { Audio } from 'expo-av';
 
+const effects = {
+  click: require('../../assets/audio/click.wav'),
+  correct: require('../../assets/audio/correct.wav'),
+  wrong: require('../../assets/audio/wrong.wav'),
+  joker: require('../../assets/audio/joker.wav'),
+  victory: require('../../assets/audio/victory.wav'),
+  gameOver: require('../../assets/audio/gameOver.wav'),
+};
+
 class SoundManager {
   constructor() {
     this.sounds = {};
     this.bgMusic = null;
     this.enabled = true;
-    this.musicEnabled = true;
+    this.musicEnabled = false;
     this.initialized = false;
   }
 
@@ -26,13 +35,30 @@ class SoundManager {
   }
 
   async loadAll() {
+    if (!this.loading) this.loading = this.loadEffects();
+    return this.loading;
+  }
+
+  async loadEffects() {
     await this.init();
+    await Promise.all(
+      Object.entries(effects).map(async ([name, source]) => {
+        try {
+          const { sound } = await Audio.Sound.createAsync(source);
+          this.sounds[name] = sound;
+        } catch (error) {
+          console.warn(`SoundManager load(${name}):`, error);
+        }
+      }),
+    );
   }
 
   async play(name) {
     if (!this.enabled) return;
 
     try {
+      if (!this.sounds[name]) await this.loadAll();
+      if (!this.enabled) return;
       const sound = this.sounds[name];
 
       if (!sound) {
@@ -46,30 +72,32 @@ class SoundManager {
   }
 
   async playBgMusic() {
-    if (!this.enabled || !this.musicEnabled) return;
+    if (!this.musicEnabled) return;
 
     try {
-      // La musique de fond sera ajoutée avec le nouveau pack audio.
-      return;
+      if (!this.track) {
+        this.track = Audio.Sound.createAsync(
+          require('../../assets/audio/music.mp3'),
+          {
+            isLooping: true,
+            volume: 0.4,
+          },
+        ).then(({ sound }) => sound);
+      }
+      this.bgMusic = await this.track;
+      if (this.musicEnabled) await this.bgMusic.playAsync();
     } catch (error) {
-      console.warn('SoundManager background music:', error);
+      this.track = null;
+      console.warn('Background music:', error);
     }
   }
 
   async stopBgMusic() {
     try {
-      if (this.bgMusic) {
-        await this.bgMusic.stopAsync();
-        await this.bgMusic.unloadAsync();
-        this.bgMusic = null;
-      }
+      if (this.bgMusic) await this.bgMusic.pauseAsync();
     } catch (error) {
-      console.warn('SoundManager stopBgMusic:', error);
+      console.warn('Background music:', error);
     }
-  }
-
-  async playIntro() {
-    return this.play('intro');
   }
 
   async onCorrect() {
@@ -100,10 +128,6 @@ class SoundManager {
 
   setEnabled(enabled) {
     this.enabled = enabled;
-
-    if (!enabled) {
-      this.stopBgMusic();
-    }
   }
 
   setMusicEnabled(enabled) {
@@ -118,7 +142,13 @@ class SoundManager {
 
   async unloadAll() {
     try {
-      await this.stopBgMusic();
+      await this.loading;
+      this.loading = null;
+      this.musicEnabled = false;
+      const track = await this.track;
+      if (track) await track.unloadAsync();
+      this.track = null;
+      this.bgMusic = null;
 
       for (const key of Object.keys(this.sounds)) {
         try {
