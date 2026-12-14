@@ -1,441 +1,432 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
+  Image,
+  ScrollView,
+  Switch,
+  useWindowDimensions,
   SafeAreaView,
-  Animated,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import {
+  Action,
+  Icon,
+  Embers,
+  Sheet,
+  Mark,
+  ui,
+  gold,
+} from '../components/Stage';
+import { readRanking } from '../utils/history';
+import Sound from '../utils/soundManager';
 
-import Mascotte, {
-  MASCOTTE_STATES,
-} from '../components/Mascotte';
-
-import SoundManager from '../utils/soundManager';
-
-export default function AccueilScreen({ route, navigation }) {
-  const { lang = 'pt' } = route.params || {};
-
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const glowAnim = useRef(new Animated.Value(0.5)).current;
-
-  const L = {
-    pt: {
-      subtitle: 'O grande jogo de perguntas',
-      play: 'JOGAR',
-      playSub: 'COMEÇAR O DESAFIO',
-      rules: 'Como jogar',
-      language: 'Português',
-    },
-
-    fr: {
-      subtitle: 'Le grand jeu de questions',
-      play: 'JOUER',
-      playSub: 'COMMENCER LE DÉFI',
-      rules: 'Comment jouer',
-      language: 'Français',
-    },
-  }[lang] || {
-    subtitle: 'O grande jogo de perguntas',
-    play: 'JOGAR',
-    playSub: 'COMEÇAR O DESAFIO',
-    rules: 'Como jogar',
-    language: 'Português',
-  };
-
-  useEffect(() => {
-    SoundManager.init();
-    SoundManager.playBgMusic();
-
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.04,
-          duration: 900,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 900,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(glowAnim, {
-          toValue: 1,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(glowAnim, {
-          toValue: 0.45,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-
-    return () => {
-      SoundManager.stopBgMusic();
-    };
-  }, []);
-
-  const startGame = async () => {
-    await SoundManager.onClick();
-
-    navigation.navigate('Quiz', {
-      lang,
-    });
-  };
-
-  const showRules = () => {
-    SoundManager.onClick();
-
-    alert(
-      lang === 'fr'
-        ? 'Répondez aux questions avant la fin du temps. Utilisez vos jokers au bon moment !'
-        : 'Responda às perguntas antes do fim do tempo. Use os seus jokers no momento certo!'
-    );
-  };
-
+const flags = {
+  pt: require('../../assets/design/ao.png'),
+  fr: require('../../assets/design/fr.png'),
+};
+function Flag({ lang }) {
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="#080B18"
-      />
-
-      {/* LUMIÈRES DÉCORATIVES */}
-      <Animated.View
-        style={[
-          styles.lightLeft,
-          { opacity: glowAnim },
-        ]}
-      />
-
-      <Animated.View
-        style={[
-          styles.lightRight,
-          { opacity: glowAnim },
-        ]}
-      />
-
-      {/* EN-TÊTE */}
-      <View style={styles.topBar}>
-        <View style={styles.flagMark}>
-          <View style={styles.flagRed} />
-          <View style={styles.flagBlack} />
-          <Text style={styles.flagStar}>★</Text>
-        </View>
-
-        <Text style={styles.topTitle}>
-          SABER AO
-        </Text>
-
-        <TouchableOpacity
-          style={styles.languageButton}
-          onPress={() => {
-            SoundManager.onClick();
-
-            navigation.navigate('Accueil', {
-              lang: lang === 'pt' ? 'fr' : 'pt',
-            });
-          }}
-        >
-          <Text style={styles.languageText}>
-            {lang === 'pt' ? 'PT' : 'FR'}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* LOGO */}
-      <View style={styles.logoArea}>
-        <Text style={styles.logoText}>
-          SABER
-        </Text>
-
-        <Text style={styles.logoAO}>
-          AO
-        </Text>
-
-        <View style={styles.logoLine} />
-
-        <Text style={styles.subtitle}>
-          {L.subtitle}
-        </Text>
-      </View>
-
-      {/* MASCOTTE */}
-      <Animated.View
-        style={[
-          styles.mascotteArea,
-          {
-            transform: [
-              {
-                scale: pulseAnim,
-              },
-            ],
-          },
-        ]}
-      >
-        <Mascotte
-          state={MASCOTTE_STATES.BIENVENUE}
-          size={180}
-        />
-      </Animated.View>
-
-      {/* BOUTON PRINCIPAL */}
-      <View style={styles.playArea}>
-        <TouchableOpacity
-          activeOpacity={0.82}
-          style={styles.playButton}
-          onPress={startGame}
-        >
-          <Text style={styles.playText}>
-            {L.play}
-          </Text>
-
-          <Text style={styles.playSubText}>
-            {L.playSub}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.rulesButton}
-          onPress={showRules}
-        >
-          <Text style={styles.rulesText}>
-            ℹ️ {L.rules}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* PIED DE PAGE */}
-      <View style={styles.footer}>
-        <View style={styles.footerLine} />
-
-        <Text style={styles.footerText}>
-          {L.language}
-        </Text>
-
-        <Text style={styles.version}>
-          SABER AO • 1.0
-        </Text>
-      </View>
-    </SafeAreaView>
+    <Image
+      style={{ width: 27, height: 19, borderRadius: 3 }}
+      source={flags[lang]}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#080B18',
-    overflow: 'hidden',
-  },
-
-  lightLeft: {
-    position: 'absolute',
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: '#8B0000',
-    left: -100,
-    top: 120,
-  },
-
-  lightRight: {
-    position: 'absolute',
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: '#FFD700',
-    right: -100,
-    top: 260,
-  },
-
-  topBar: {
-    height: 60,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    justifyContent: 'space-between',
-  },
-
-  flagMark: {
-    width: 34,
-    height: 26,
-    borderRadius: 5,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-
-  flagRed: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 13,
-    backgroundColor: '#C8102E',
-  },
-
-  flagBlack: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 13,
-    backgroundColor: '#050505',
-  },
-
-  flagStar: {
-    position: 'absolute',
-    alignSelf: 'center',
-    top: 2,
-    color: '#FFD700',
-    fontSize: 16,
-  },
-
-  topTitle: {
-    color: '#FFD700',
-    fontSize: 17,
-    fontWeight: '900',
-    letterSpacing: 3,
-  },
-
-  languageButton: {
-    minWidth: 42,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.5)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,215,0,0.08)',
-  },
-
-  languageText: {
-    color: '#FFD700',
-    fontSize: 12,
-    fontWeight: '900',
-  },
-
-  logoArea: {
-    alignItems: 'center',
-    marginTop: 18,
-  },
-
-  logoText: {
-    color: '#FFFFFF',
-    fontSize: 44,
-    fontWeight: '900',
-    letterSpacing: 5,
-  },
-
-  logoAO: {
-    color: '#FFD700',
-    fontSize: 46,
-    fontWeight: '900',
-    letterSpacing: 7,
-    marginTop: -8,
-  },
-
-  logoLine: {
-    width: 90,
-    height: 3,
-    backgroundColor: '#FFD700',
-    borderRadius: 2,
-    marginTop: 5,
-  },
-
-  subtitle: {
-    color: '#AAB4D4',
-    fontSize: 13,
-    marginTop: 9,
-    textAlign: 'center',
-    letterSpacing: 0.5,
-  },
-
-  mascotteArea: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 210,
-  },
-
-  playArea: {
-    alignItems: 'center',
-    paddingHorizontal: 30,
-    marginBottom: 18,
-  },
-
-  playButton: {
-    width: '100%',
-    maxWidth: 340,
-    minHeight: 76,
-    borderRadius: 18,
-    backgroundColor: '#FFD700',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 8,
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: {
-      width: 0,
-      height: 5,
-    },
-  },
-
-  playText: {
-    color: '#080B18',
-    fontSize: 27,
-    fontWeight: '900',
-    letterSpacing: 3,
-  },
-
-  playSubText: {
-    color: '#3B3000',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-    marginTop: 2,
-  },
-
-  rulesButton: {
-    marginTop: 13,
-    paddingVertical: 8,
-    paddingHorizontal: 18,
-  },
-
-  rulesText: {
-    color: '#AAB4D4',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-
-  footer: {
-    alignItems: 'center',
-    paddingBottom: 12,
-  },
-
-  footerLine: {
-    width: 45,
-    height: 2,
-    backgroundColor: 'rgba(255,215,0,0.35)',
-    marginBottom: 6,
-  },
-
-  footerText: {
-    color: '#66708F',
-    fontSize: 10,
-  },
-
-  version: {
-    color: '#454D68',
-    fontSize: 9,
-    marginTop: 3,
-  },
-});    
+export default function AccueilScreen({ navigation, route }) {
+  const { width: w, height: h } = useWindowDimensions();
+  const lang = route.params?.lang || 'pt',
+    fr = lang === 'fr';
+  const [panel, open] = useState('');
+  const [ranking, setRanking] = useState([]);
+  const [sound, setSound] = useState(Sound.enabled);
+  const [music, setMusic] = useState(Sound.musicEnabled);
+  const [error, setError] = useState(false);
+  const tr = (pt, french) => (fr ? french : pt);
+  const labels = {
+    ranking: tr('Ranking', 'Classement'),
+    settings: tr('Configurações', 'Paramètres'),
+    rules: tr('Como jogar', 'Comment jouer'),
+    language: tr('Idioma', 'Langue'),
+  };
+  const mobile = w / h < 1 || w < 620;
+  const small = h < 700;
+  const area = mobile
+    ? Math.min(w * 0.9, 430)
+    : Math.min(w * 0.376, h * 0.6, 540);
+  const logo = mobile
+    ? Math.min(area * 0.75, h * 0.32)
+    : Math.min(area * 0.94, h * 0.524);
+  const artHeight = mobile ? Math.min(h, w * 2.06) : Math.max(h, w * 0.48);
+  const artWidth = mobile ? Math.min(w, h * 0.7) : Math.max(w, artHeight * 1.6);
+  const controls = mobile ? 16 : Math.min(38, w * 0.026);
+  useEffect(() => {
+    if (panel === 'ranking') {
+      setError(false);
+      readRanking()
+        .then(setRanking)
+        .catch(() => setError(true));
+    }
+  }, [panel]);
+  function toggleSound() {
+    const enabled = !(sound || music);
+    Sound.setEnabled(enabled);
+    setSound(enabled);
+    if (music) {
+      Sound.setMusicEnabled(false);
+      setMusic(false);
+    }
+    if (enabled) Sound.onClick();
+  }
+  return (
+    <View style={ui.page}>
+      {mobile && artWidth < w && (
+        <Image
+          source={require('../../assets/design/portrait.jpg')}
+          blurRadius={28}
+          style={{ position: 'absolute', width: w, height: h, opacity: 0.52 }}
+        />
+      )}
+      <Image
+        source={
+          mobile
+            ? require('../../assets/design/portrait.jpg')
+            : require('../../assets/design/luanda.jpg')
+        }
+        resizeMode="stretch"
+        style={{
+          position: 'absolute',
+          width: artWidth,
+          height: artHeight,
+          left: mobile ? (w - artWidth) / 2 : (w - artWidth) * 0.57,
+          top: 0,
+        }}
+      />
+      {mobile && artWidth < w && (
+        <LinearGradient
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          colors={['#03081690', 'transparent', 'transparent', '#03081690']}
+          locations={[0, 0.2, 0.8, 1]}
+          style={{ position: 'absolute', width: w, height: h }}
+        />
+      )}
+      {mobile ? (
+        <LinearGradient
+          colors={['transparent', '#02061110', '#030714df', '#020611']}
+          locations={[0, 0.46, 0.74, 1]}
+          style={{ position: 'absolute', width: '100%', height: artHeight }}
+        />
+      ) : (
+        <LinearGradient
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          colors={
+            w / h < 1.5
+              ? ['#020516c9', '#02051697', 'transparent']
+              : ['#02051755', '#03071742', 'transparent']
+          }
+          locations={[0, 0.33, 0.58]}
+          style={{ position: 'absolute', width: w, height: h }}
+        />
+      )}
+      <Embers />
+      <SafeAreaView style={{ flex: 1 }}>
+        <ScrollView
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: mobile ? 'flex-start' : 'center',
+            paddingTop: mobile
+              ? artHeight * (small ? 0.41 : 0.435)
+              : small
+                ? 65
+                : 26,
+            paddingBottom: mobile ? 18 : small ? 25 : 42,
+          }}
+        >
+          <View
+            style={{
+              width: area,
+              alignItems: 'center',
+              alignSelf: mobile ? 'center' : 'flex-start',
+              marginLeft: mobile ? 0 : w * 0.249 - area / 2,
+            }}
+          >
+            <Mark width={logo} />
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[
+                ui.shadow,
+                {
+                  fontFamily: 'Display',
+                  color: 'white',
+                  fontSize: area * (fr ? 0.049 : 0.059),
+                  marginTop: mobile ? 10 : Math.min(h * 0.026, 25),
+                  textAlign: 'center',
+                },
+              ]}
+            >
+              {tr('CONHECIMENTO ', 'LE SAVOIR, ')}
+              <Text style={{ color: gold }}>
+                {tr('É PODER!', 'C’EST LE POUVOIR !')}
+              </Text>
+            </Text>
+            {(!mobile || !small) && (
+              <Text
+                style={[
+                  ui.shadow,
+                  ui.body,
+                  {
+                    fontSize: Math.max(13, area * 0.037),
+                    lineHeight: Math.max(18, area * 0.052),
+                    textAlign: 'center',
+                    marginTop: 7,
+                    maxWidth: area * 0.92,
+                  },
+                ]}
+              >
+                {tr(
+                  'Testa os teus conhecimentos sobre Angola e muito mais!',
+                  'Teste tes connaissances sur l’Angola et bien plus encore !',
+                )}
+              </Text>
+            )}
+            <Action
+              label={tr('JOGAR', 'JOUER')}
+              primary
+              icon="play-circle"
+              style={{
+                width: '100%',
+                marginTop: mobile ? 16 : Math.min(30, h * 0.033),
+              }}
+              onPress={() => navigation.navigate('Quiz', { lang })}
+            />
+            <View style={[ui.row, { marginTop: 14, width: '100%', gap: 12 }]}>
+              <Action
+                label={labels.rules}
+                icon="book"
+                style={{ flex: 1.12 }}
+                onPress={() => open('rules')}
+              />
+              <Action
+                label={labels.ranking}
+                icon="trophy"
+                style={{ flex: 1 }}
+                onPress={() => open('ranking')}
+              />
+            </View>
+          </View>
+        </ScrollView>
+        <View
+          pointerEvents="box-none"
+          style={[
+            ui.row,
+            {
+              position: 'absolute',
+              top: controls * 0.82,
+              left: controls,
+              right: controls,
+              justifyContent: 'space-between',
+            },
+          ]}
+        >
+          <Action
+            label={labels.language}
+            style={{ width: 108, borderRadius: 30 }}
+            onPress={() => open('language')}
+          >
+            <Flag lang={lang} />
+            <Text style={ui.label}>{lang.toUpperCase()}</Text>
+            <Icon name="chevron-down" size={14} />
+          </Action>
+          <View style={ui.row}>
+            <Action
+              quiet
+              round
+              icon={sound || music ? 'volume-high' : 'volume-mute'}
+              label={
+                sound || music
+                  ? tr('Silenciar', 'Couper le son')
+                  : tr('Ativar som', 'Activer le son')
+              }
+              onPress={toggleSound}
+            />
+            <Action
+              round
+              label={labels.settings}
+              icon="settings"
+              onPress={() => open('settings')}
+            />
+          </View>
+        </View>
+      </SafeAreaView>
+      <Sheet visible={!!panel} title={labels[panel]} onClose={() => open('')}>
+        {panel === 'language' &&
+          Object.keys(flags).map((code) => (
+            <Action
+              key={code}
+              label={code}
+              onPress={() => {
+                navigation.setParams({ lang: code });
+                open('');
+              }}
+            >
+              <Flag lang={code} />
+              <Text style={[ui.label, { flex: 1 }]}>
+                {code === 'pt' ? 'Português' : 'Français'}
+              </Text>
+              {lang === code && <Icon name="checkmark-circle" />}
+            </Action>
+          ))}
+        {panel === 'settings' && (
+          <>
+            <View style={[ui.panel, ui.row]}>
+              <Icon name="volume-high" />
+              <Text style={[ui.label, { flex: 1 }]}>
+                {tr('Efeitos sonoros', 'Effets sonores')}
+              </Text>
+              <Switch
+                trackColor={{ true: gold }}
+                value={sound}
+                onValueChange={(v) => {
+                  Sound.setEnabled(v);
+                  setSound(v);
+                  if (v) Sound.onClick();
+                }}
+              />
+            </View>
+            <View style={[ui.panel, ui.row]}>
+              <Icon name="musical-notes" />
+              <Text style={[ui.label, { flex: 1 }]}>
+                {tr('Música de fundo', 'Musique de fond')}
+              </Text>
+              <Switch
+                trackColor={{ true: gold }}
+                value={music}
+                onValueChange={(v) => {
+                  Sound.setMusicEnabled(v);
+                  setMusic(v);
+                }}
+              />
+            </View>
+            <Action
+              label={labels.language}
+              icon="language"
+              onPress={() => open('language')}
+            />
+          </>
+        )}
+        {(panel === 'language' || panel === 'settings') && (
+          <Text style={ui.body}>
+            {tr(
+              'Perguntas disponíveis em português.',
+              'Les questions sont disponibles en portugais.',
+            )}
+          </Text>
+        )}
+        {panel === 'rules' && (
+          <>
+            <Text style={ui.body}>
+              {tr(
+                '10 perguntas sobre Angola, de 100 a 500 pontos. Tens 20 segundos por pergunta e 25 nas duas últimas. Máximo: 2 700 pontos.',
+                '10 questions en portugais sur l’Angola, de 100 à 500 points. Tu as 20 secondes par question et 25 pour les deux dernières. Maximum : 2 700 points.',
+              )}
+            </Text>
+            <Text style={[ui.label, { color: gold }]}>
+              {tr(
+                'Ajudas · uma vez por partida',
+                'Jokers · une fois par partie',
+              )}
+            </Text>
+            {rules(fr).map(([icon, text]) => (
+              <View key={icon} style={ui.row}>
+                <Icon name={icon} />
+                <Text style={[ui.body, { flex: 1 }]}>{text}</Text>
+              </View>
+            ))}
+          </>
+        )}
+        {panel === 'ranking' && (
+          <>
+            <Text style={ui.body}>
+              {tr(
+                'As tuas 10 melhores partidas neste dispositivo',
+                'Tes 10 meilleures parties sur cet appareil',
+              )}
+            </Text>
+            {ranking.map((r, i) => (
+              <View
+                style={[
+                  ui.panel,
+                  ui.row,
+                  { borderColor: i === 0 ? gold : '#37465c' },
+                ]}
+                key={r.date}
+              >
+                <Icon name={i < 3 ? 'medal' : 'star-outline'} />
+                <Text style={ui.label}>{i + 1}</Text>
+                <Text style={[ui.caption, { flex: 1 }]}>
+                  {new Date(r.date).toLocaleDateString(fr ? 'fr-FR' : 'pt-PT')}
+                </Text>
+                <Text style={[ui.label, { color: gold }]}>{r.score} pts</Text>
+              </View>
+            ))}
+            {!ranking.length && (
+              <View style={[ui.panel, ui.center, { gap: 14 }]}>
+                <Icon name="trophy" size={54} />
+                <Text style={[ui.body, { textAlign: 'center' }]}>
+                  {error
+                    ? tr('Ranking indisponível.', 'Classement indisponible.')
+                    : tr(
+                        'Completa a primeira partida para entrar no ranking.',
+                        'Termine une première partie pour entrer au classement.',
+                      )}
+                </Text>
+              </View>
+            )}
+          </>
+        )}
+        {(panel === 'rules' || panel === 'ranking') && (
+          <Action
+            primary
+            icon="play-circle"
+            label={tr('JOGAR', 'JOUER')}
+            onPress={() => {
+              open('');
+              navigation.navigate('Quiz', { lang });
+            }}
+          />
+        )}
+      </Sheet>
+    </View>
+  );
+}
+function rules(fr) {
+  return [
+    [
+      'cut',
+      fr
+        ? '50/50 élimine deux mauvaises réponses.'
+        : '50/50 elimina duas respostas erradas.',
+    ],
+    [
+      'people',
+      fr
+        ? 'Public simule un vote, parfois trompeur.'
+        : 'Público simula uma votação e pode errar.',
+    ],
+    [
+      'call',
+      fr
+        ? 'Ami suspend le temps et propose trois avis.'
+        : 'Amigo pausa o tempo e mostra três opiniões.',
+    ],
+    [
+      'play-forward',
+      fr
+        ? 'Passer échange la question pour une autre du même niveau.'
+        : 'Passar troca a pergunta por outra do mesmo nível.',
+    ],
+  ];
+}

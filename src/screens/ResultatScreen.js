@@ -1,375 +1,76 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
-  Animated,
-  SafeAreaView,
+  ScrollView,
+  Image,
+  useWindowDimensions,
 } from 'react-native';
-
-import Mascotte, { MASCOTTE_STATES } from '../components/Mascotte';
-import SoundManager from '../utils/soundManager';
-
-const getMascotState = (pct) => {
-  if (pct >= 0.8) return MASCOTTE_STATES.CELEBRATION;
-  if (pct >= 0.5) return MASCOTTE_STATES.ENCERRAMENTO;
-  return MASCOTTE_STATES.MAUVAISE_REPONSE;
-};
-
-const getMessage = (pct, lang) => {
-  const messages = {
-    pt: [
-      {
-        min: 0.8,
-        txt: '🏆 És um verdadeiro filho do país!',
-      },
-      {
-        min: 0.5,
-        txt: '👏 Bravo — conheces bem Angola!',
-      },
-      {
-        min: 0.0,
-        txt: '💪 Continua a aprender sobre o teu país!',
-      },
-    ],
-
-    fr: [
-      {
-        min: 0.8,
-        txt: '🏆 Tu es un vrai fils du pays !',
-      },
-      {
-        min: 0.5,
-        txt: "👏 Bravo — tu connais bien l'Angola !",
-      },
-      {
-        min: 0.0,
-        txt: '💪 Continue d’apprendre sur ton pays !',
-      },
-    ],
-  };
-
-  return (
-    messages[lang] || messages.pt
-  ).find((message) => pct >= message.min)?.txt || '';
-};
-
+import { Stage, Action, Icon, ui, gold } from '../components/Stage';
+import Sound from '../utils/soundManager';
 export default function ResultatScreen({ route, navigation }) {
   const {
-    finalScore = 0,
-    totalQ = 10,
+    score = 0,
+    correctAnswers = 0,
+    totalQuestions = 0,
     lang = 'pt',
   } = route.params || {};
-
-  const pct = totalQ > 0 ? finalScore / totalQ : 0;
-
-  const mascotState = getMascotState(pct);
-
-  const fadeAnim = useRef(
-    new Animated.Value(0)
-  ).current;
-
-  const scaleAnim = useRef(
-    new Animated.Value(0.5)
-  ).current;
-
+  const pct = totalQuestions ? correctAnswers / totalQuestions : 0;
+  const tr = (pt, fr) => (lang === 'fr' ? fr : pt);
+  const size = Math.min(290, useWindowDimensions().height * 0.33);
   useEffect(() => {
-    if (pct >= 0.8) {
-      SoundManager.onVictory();
-    } else {
-      SoundManager.onGameOver();
-    }
-
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 600,
-        useNativeDriver: true,
-      }),
-
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        friction: 5,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, []);
-
-  const scoreColor =
-    pct >= 0.8
-      ? '#FFD700'
-      : pct >= 0.5
-        ? '#6CF'
-        : '#F96';
-
-  const trophy =
-    pct >= 0.8
-      ? '🏆'
-      : pct >= 0.5
-        ? '⭐'
-        : '📚';
-
-  const labels = {
-    pt: {
-      title: 'FIM DO COMBATE',
-      score: 'PONTUAÇÃO',
-      retry: 'JOGAR OUTRA VEZ',
-      home: 'INÍCIO',
-      of: 'de',
-    },
-
-    fr: {
-      title: 'FIN DU COMBAT',
-      score: 'SCORE',
-      retry: 'REJOUER',
-      home: 'ACCUEIL',
-      of: 'sur',
-    },
-  };
-
-  const L = labels[lang] || labels.pt;
-
-  const percentage = Math.round(pct * 100);
-
-  const goHome = async () => {
-    await SoundManager.onClick();
-
-    navigation.replace('Accueil', {
-      lang,
-    });
-  };
-
-  const replay = async () => {
-    await SoundManager.onClick();
-
-    navigation.replace('Quiz', {
-      lang,
-    });
-  };
-
+    if (pct >= 0.8) Sound.onVictory();
+    else Sound.onGameOver();
+  }, [pct]);
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="#0A0F24"
-      />
-
-      <Animated.View
-        style={[
-          styles.content,
-          {
-            opacity: fadeAnim,
-            transform: [
-              {
-                scale: scaleAnim,
-              },
-            ],
-          },
-        ]}
-      >
-        <Text style={styles.trophy}>
-          {trophy}
-        </Text>
-
-        <Text style={styles.title}>
-          {L.title}
-        </Text>
-
-        <Mascotte
-          state={mascotState}
-          size={150}
-          style={styles.mascotte}
+    <Stage>
+      <ScrollView contentContainerStyle={[ui.screen, { maxWidth: 460 }]}>
+        <Image
+          source={require('../../assets/design/trophy.webp')}
+          style={{
+            width: size,
+            height: size,
+            alignSelf: 'center',
+            marginBottom: -20,
+          }}
         />
-
-        <View style={styles.card}>
-          <Text style={styles.scoreLabel}>
-            {L.score}
+        <Text style={[ui.title, ui.shadow, { fontSize: 34 }]}>
+          {tr('FIM DO JOGO!', 'FIN DU JEU !')}
+        </Text>
+        <View
+          style={[ui.panel, ui.center, { gap: 10, borderColor: '#cc9c3b' }]}
+        >
+          <Text style={ui.caption}>{tr('PONTUAÇÃO', 'SCORE')}</Text>
+          <Text style={[ui.title, { fontSize: 40, color: 'white' }]}>
+            {score} pts
           </Text>
-
-          <Text
-            style={[
-              styles.scoreValue,
-              {
-                color: scoreColor,
-              },
-            ]}
-          >
-            {finalScore} {L.of} {totalQ}
-          </Text>
-
-          <View style={styles.progressBar}>
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${percentage}%`,
-                  backgroundColor: scoreColor,
-                },
-              ]}
-            />
+          <View style={ui.row}>
+            {[0.1, 0.5, 0.8].map((level) => (
+              <Icon
+                key={level}
+                size={32}
+                name={pct >= level ? 'star' : 'star-outline'}
+                color={pct >= level ? gold : '#526481'}
+              />
+            ))}
           </View>
-
-          <Text style={styles.pctText}>
-            {percentage}%
-          </Text>
-
-          <Text style={styles.message}>
-            {getMessage(pct, lang)}
+          <Text style={ui.label}>
+            {correctAnswers} {tr('de', 'sur')} {totalQuestions} ·{' '}
+            {Math.round(pct * 100)}%
           </Text>
         </View>
-
-        <View style={styles.btnRow}>
-          <TouchableOpacity
-            style={[
-              styles.btn,
-              styles.btnSecondary,
-            ]}
-            onPress={goHome}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.btnSecondaryText}>
-              {L.home}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.btn,
-              styles.btnPrimary,
-            ]}
-            onPress={replay}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.btnPrimaryText}>
-              {L.retry}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </Animated.View>
-    </SafeAreaView>
+        <Action
+          primary
+          icon="refresh-circle"
+          label={tr('JOGAR OUTRA VEZ', 'REJOUER')}
+          onPress={() => navigation.replace('Quiz', { lang })}
+        />
+        <Action
+          icon="home"
+          label={'Menu principal'}
+          onPress={() => navigation.popToTop()}
+        />
+      </ScrollView>
+    </Stage>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0A0F24',
-    justifyContent: 'center',
-  },
-
-  content: {
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
-
-  trophy: {
-    fontSize: 60,
-    marginBottom: 4,
-  },
-
-  title: {
-    fontSize: 26,
-    fontWeight: '900',
-    color: '#FFF',
-    letterSpacing: 3,
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-
-  mascotte: {
-    marginVertical: 12,
-  },
-
-  card: {
-    backgroundColor: 'rgba(20,30,65,0.8)',
-    width: '100%',
-    borderRadius: 20,
-    padding: 24,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.2)',
-    marginBottom: 24,
-  },
-
-  scoreLabel: {
-    fontSize: 11,
-    color: '#6F80A5',
-    fontWeight: '700',
-    letterSpacing: 2,
-    marginBottom: 8,
-  },
-
-  scoreValue: {
-    fontSize: 50,
-    fontWeight: '900',
-    marginBottom: 14,
-  },
-
-  progressBar: {
-    width: '100%',
-    height: 8,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginBottom: 6,
-  },
-
-  progressFill: {
-    height: '100%',
-    borderRadius: 4,
-  },
-
-  pctText: {
-    fontSize: 13,
-    color: '#AAB4D4',
-    marginBottom: 10,
-  },
-
-  message: {
-    fontSize: 15,
-    color: '#FFF',
-    fontWeight: '600',
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-
-  btnRow: {
-    flexDirection: 'row',
-    gap: 12,
-    width: '100%',
-  },
-
-  btn: {
-    flex: 1,
-    paddingVertical: 16,
-    borderRadius: 50,
-    alignItems: 'center',
-  },
-
-  btnPrimary: {
-    backgroundColor: '#FFD700',
-  },
-
-  btnPrimaryText: {
-    color: '#0A0F24',
-    fontWeight: '900',
-    fontSize: 14,
-    letterSpacing: 1,
-    textAlign: 'center',
-  },
-
-  btnSecondary: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-  },
-
-  btnSecondaryText: {
-    color: '#FFF',
-    fontWeight: '700',
-    fontSize: 14,
-    textAlign: 'center',
-  },
-});
